@@ -17,6 +17,7 @@ type EnergySummary = {
  metrics: { peakDemandMw: number | null; totalGenerationGwh: number | null; importsGwh: number | null; installedCapacityMw: number | null; connectedCustomers: number | null };
  demandTrend: { month: string; demandMw: number }[];
  generationMix: { source: string; share: number }[];
+ generationBySource: { source: string; generationGwh: number }[];
  regionalConsumption: { region: string; consumptionGwh: number }[];
  customerCategories: { category: string; consumptionGwh: number }[];
  importOrigins: { origin: string; importsGwh: number }[];

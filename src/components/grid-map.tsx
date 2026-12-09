@@ -81,6 +81,7 @@ function countBy(features: Feature[], predicate: (feature: Feature) => boolean) 
 
 export default function GridMap({ organizationId }: { organizationId?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const autoInitRef = useRef(false);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [data, setData] = useState<Collection>(emptyCollection);
   const [filename, setFilename] = useState("");
@@ -340,7 +341,13 @@ export default function GridMap({ organizationId }: { organizationId?: string })
     let cancelled = false;
     const loadPublished = async () => {
       const response = await fetch("/api/infrastructure?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
-      if (response.status === 404) return;
+      if (response.status === 404) {
+        if (!cancelled && !autoInitRef.current) {
+          autoInitRef.current = true;
+          void initializeKenyaInfrastructure();
+        }
+        return;
+      }
       const manifest = await response.json();
       if (!response.ok) throw new Error(manifest.error ?? "Could not load saved infrastructure.");
       const importedFeatures: Feature[] = [];

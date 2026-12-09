@@ -40,7 +40,7 @@ The SQL baseline is stored in `drizzle/0000_initial.sql`. Use Drizzle for subseq
 - Never present sample, estimated, forecast, stale or unverified data as live measurements.
 - Every energy observation references a source document and reporting period.
 - Store source URL, checksum, publication/ingestion timestamps and validation state.
-- Global source registry entries can be shared; tenant observations and assets are isolated.
+- Global source registry entries can be shared; tenant observations and assets are isolated. Owners/admins/analysts can manage source records and observations; owners/admins/engineers can manage infrastructure assets; all members have read access.
 - The Intelligence Assistant will be read-only against the digital twin; it must not mutate map or asset state.
 - The future 3D Digital Twin will be a separate module. The existing 2D prototype/map is not replaced here.
 

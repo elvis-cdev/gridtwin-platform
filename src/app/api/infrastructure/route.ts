@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
@@ -92,7 +92,7 @@ async function authorizeOrganization(organizationId: string, write: boolean) {
   }
 
   const role = await getDb().transaction(async (tx) => {
-    await tx.execute(`select set_config('app.user_id', '${session.user.id.replace(/'/g, "''")}', true)`);
+    await tx.execute(sql`select set_config('app.user_id', ${session.user.id}, true)`);
     const [membership] = await tx
       .select({ role: organizationMembers.role })
       .from(organizationMembers)

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from "recharts";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Command, Database, Download, Factory, FileBarChart, Gauge, Globe2, Grid2X2, Layers3, LifeBuoy, Map, Menu, MoreHorizontal, Network, Search, Settings2, ShieldCheck, Sparkles, Users, Zap, Cable, Wind, X } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Bell, Building2, ChevronDown, ChevronRight, CircleHelp, Database, Download, FileBarChart, Gauge, Globe2, Grid2X2, Layers3, Menu, MoreHorizontal, Network, Search, Settings2, ShieldCheck, Sparkles, Users, Zap, X } from "lucide-react";
 
 const nav = [
  {label:"WORKSPACE",items:[["Overview",Grid2X2],["Digital Twin",Globe2],["Generation",Zap],["Consumption",Activity],["Infrastructure",Network],["Grid Analytics",FileBarChart]]},

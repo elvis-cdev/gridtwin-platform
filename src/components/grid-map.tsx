@@ -54,7 +54,14 @@ function toFeatureCollection(input: unknown): Collection {
         if (type === "node" && Number.isFinite(lon) && Number.isFinite(lat)) {
           features.push({ type: "Feature", geometry: { type: "Point", coordinates: [lon, lat] }, properties: props });
         } else if (coords.length >= 2) {
-          features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: props });
+          if (power === "substation" && coords.length >= 4) {
+            const ring = coords[0][0] === coords[coords.length - 1][0] && coords[0][1] === coords[coords.length - 1][1]
+              ? coords
+              : [...coords, coords[0]];
+            features.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: props });
+          } else {
+            features.push({ type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: props });
+          }
         }
       }
       return { type: "FeatureCollection", features };
@@ -92,6 +99,7 @@ export default function GridMap() {
     if (map.getLayer("grid-lines-casing")) map.setLayoutProperty("grid-lines-casing", "visibility", next.lines ? "visible" : "none");
     if (map.getLayer("grid-lines")) map.setLayoutProperty("grid-lines", "visibility", next.lines ? "visible" : "none");
     if (map.getLayer("grid-assets")) map.setLayoutProperty("grid-assets", "visibility", next.substations ? "visible" : "none");
+    if (map.getLayer("grid-substation-areas")) map.setLayoutProperty("grid-substation-areas", "visibility", next.substations ? "visible" : "none");
     if (map.getLayer("grid-plants")) map.setLayoutProperty("grid-plants", "visibility", next.plants ? "visible" : "none");
   }, []);
 
@@ -124,6 +132,11 @@ export default function GridMap() {
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 10, 3, 14, 5],
           "line-opacity": 0.96,
         },
+      });
+      map.addLayer({
+        id: "grid-substation-areas", type: "fill", source: "grid-network",
+        filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "assetType"], "substation"]],
+        paint: { "fill-color": "#55d6c2", "fill-opacity": 0.16, "fill-outline-color": "#55d6c2" },
       });
       map.addLayer({
         id: "grid-assets", type: "circle", source: "grid-network",
@@ -178,17 +191,19 @@ export default function GridMap() {
     }
   }, [data, features, layers, mapReady, updateVisibility]);
 
-  const importFile = async (file?: File) => {
-    if (!file) return;
+  const importFiles = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (!files.length) return;
     setError("");
     try {
-      const parsed = toFeatureCollection(JSON.parse(await file.text()));
-      if (!parsed.features.length) throw new Error("The JSON file contains no mappable features.");
+      const collections = await Promise.all(files.map(async (file) => toFeatureCollection(JSON.parse(await file.text()))));
+      const parsed: Collection = { type: "FeatureCollection", features: collections.flatMap((collection) => collection.features) };
+      if (!parsed.features.length) throw new Error("The selected JSON files contain no mappable features.");
       setData(parsed);
-      setFilename(file.name);
+      setFilename(files.map((file) => file.name).join(", "));
       setSelected(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not read this JSON file.");
+      setError(cause instanceof Error ? cause.message : "Could not read the selected JSON files.");
     }
   };
 
@@ -216,7 +231,7 @@ export default function GridMap() {
         </div>
         <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200">
           <Upload size={15}/> Import network JSON
-          <input type="file" accept=".json,.geojson,application/json" className="hidden" onChange={(event) => importFile(event.target.files?.[0])}/>
+          <input type="file" multiple accept=".json,.geojson,application/json" className="hidden" onChange={(event) => importFiles(event.target.files)}/>
         </label>
       </div>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_290px]">

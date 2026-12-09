@@ -110,7 +110,7 @@ async function downloadAndStore(organizationId: string, expected: ExpectedResour
   const sourceUrl = new URL(resource.url!);
   if (sourceUrl.protocol !== "https:" || sourceUrl.hostname !== "energydata.info") throw new Error("Rejected an unexpected resource host for " + expected.name + ".");
   if (resource.size && resource.size > MAX_RESOURCE_BYTES) throw new Error("Resource " + expected.name + " exceeds the 150 MB import limit.");
-  const response = await fetch(sourceUrl, { cache: "no-store", signal: AbortSignal.timeout(55_000), headers: { accept: "application/geo+json, application/json" } });
+  const response = await fetch(sourceUrl, { cache: "no-store", signal: AbortSignal.timeout(40_000), headers: { accept: "application/geo+json, application/json" } });
   if (!response.ok) throw new Error("Could not download " + expected.name + " (" + response.status + ").");
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > MAX_RESOURCE_BYTES) throw new Error("Downloaded resource " + expected.name + " is empty or exceeds the 150 MB import limit.");
@@ -154,9 +154,21 @@ export async function POST(request: Request) {
         AllowedOrigins: ["https://gridtwin-platform.vercel.app", "https://*.vercel.app", "http://localhost:3000"],
         AllowedMethods: ["GET", "HEAD"], AllowedHeaders: ["*"], ExposeHeaders: ["ETag", "Content-Length"], MaxAgeSeconds: 3600,
       }] } }));
-      const progress = { runId: randomUUID(), status: "processing", startedAt: new Date().toISOString(), expectedResources, datasets, resources: [] };
-      await storage.client.send(new PutObjectCommand({ Bucket: storage.bucket, Key: progressKey, Body: JSON.stringify(progress), ContentType: "application/json", CacheControl: "no-store" }));
-      return NextResponse.json({ success: true, runId: progress.runId, datasets, resources: expectedResources, totalResourceCount: expectedResources.length });
+      const existing = await readJsonObject(storage, progressKey) as { runId?: string; status?: string; expectedResources?: ExpectedResource[]; datasets?: Record<string, DatasetMetadata>; resources?: ImportedResource[] } | null;
+      const sameRun = existing?.status === "processing"
+        && JSON.stringify((existing.expectedResources ?? []).map((item) => item.id).sort()) === JSON.stringify(expectedResources.map((item) => item.id).sort());
+      const progress = sameRun ? existing! : { runId: randomUUID(), status: "processing", startedAt: new Date().toISOString(), expectedResources, datasets, resources: [] as ImportedResource[] };
+      if (!sameRun) {
+        await storage.client.send(new PutObjectCommand({ Bucket: storage.bucket, Key: progressKey, Body: JSON.stringify(progress), ContentType: "application/json", CacheControl: "no-store" }));
+      }
+      return NextResponse.json({
+        success: true,
+        runId: progress.runId,
+        datasets,
+        resources: expectedResources,
+        completedResourceIds: (progress.resources ?? []).map((item) => item.id),
+        totalResourceCount: expectedResources.length,
+      });
     }
 
     const progress = await readJsonObject(storage, progressKey) as { runId: string; status: string; expectedResources: ExpectedResource[]; datasets: Record<string, DatasetMetadata>; resources: ImportedResource[] } | null;

@@ -358,7 +358,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ...manifest, resources });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Infrastructure manifest is unavailable.";
-    if (message.includes("NoSuchKey") || message.includes("NotFound")) {
+    if (message.includes("NoSuchKey") || message.includes("NotFound") || (error instanceof Error && error.name === "NoSuchKey")) {
       return NextResponse.json({ error: "Kenya infrastructure has not been initialized for this organization yet." }, { status: 404 });
     }
     console.error("GridTwin infrastructure manifest read failed", error);

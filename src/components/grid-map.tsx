@@ -200,8 +200,9 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         const clusterId = feature?.properties?.cluster_id;
         const source = map.getSource("grid-transformers") as GeoJSONSource;
         if (typeof clusterId === "number" && feature?.geometry.type === "Point") {
+          const center = feature.geometry.coordinates as [number, number];
           source.getClusterExpansionZoom(clusterId).then((zoom: number) => {
-            map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom });
+            map.easeTo({ center, zoom });
           }).catch(() => undefined);
         }
       });

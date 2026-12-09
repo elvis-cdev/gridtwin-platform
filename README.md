@@ -4,7 +4,7 @@ An enterprise energy-intelligence SaaS foundation. This repository is independen
 
 ## Stack
 - Next.js 15 / React 19 / TypeScript
-- Tailwind CSS, Recharts and Lucide
+- Tailwind CSS, Recharts, MapLibre GL JS and Lucide
 - Neon Managed Better Auth
 - Neon Postgres with Drizzle ORM
 - PostgreSQL row-level security for organization-scoped data
@@ -48,4 +48,4 @@ The SQL baseline is stored in `drizzle/0000_initial.sql`. Use Drizzle for subseq
 GitHub Actions runs TypeScript checks, ESLint and a production build on pushes and pull requests to `main`.
 
 ## Current status
-The responsive workspace UI is in place. Managed authentication and the first organization/database foundation are connected. Energy dashboard figures remain illustrative and are not live telemetry or verified EPRA measurements.
+The responsive workspace UI, Managed Better Auth foundation, organization onboarding, Neon Postgres schema and EPRA FY 2025/26 historical baseline are in place. The Digital Twin view accepts GeoJSON and OpenStreetMap Overpass JSON exports for local map rendering. Imported geometry is not live telemetry; real-time status and power flow are not inferred.

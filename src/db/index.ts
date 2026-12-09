@@ -3,7 +3,6 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
 declare global {
-  // eslint-disable-next-line no-var
   var gridTwinPool: Pool | undefined;
 }
 

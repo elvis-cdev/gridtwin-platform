@@ -173,9 +173,11 @@ export async function POST(request: Request) {
 
     if (parsed.data.action !== "resource") return NextResponse.json({ error: "Unsupported infrastructure action." }, { status: 400 });
 
+    const resourceId = "resourceId" in parsed.data ? parsed.data.resourceId : null;
+    if (!resourceId) return NextResponse.json({ error: "A resourceId is required for resource processing." }, { status: 400 });
     const progress = await readJsonObject(storage, progressKey) as { runId: string; status: string; expectedResources: ExpectedResource[]; datasets: Record<string, DatasetMetadata>; resources: ImportedResource[] } | null;
     if (!progress || progress.status !== "processing") return NextResponse.json({ error: "Start an infrastructure import before processing resources." }, { status: 409 });
-    const expected = progress.expectedResources.find((item) => item.id === parsed.data.resourceId);
+    const expected = progress.expectedResources.find((item) => item.id === resourceId);
     if (!expected) return NextResponse.json({ error: "This resource is not part of the current Kenya infrastructure import." }, { status: 404 });
     if (progress.resources.some((item) => item.id === expected.id)) return NextResponse.json({ success: true, alreadyProcessed: true, completedResourceCount: progress.resources.length, totalResourceCount: progress.expectedResources.length });
     const dataset = DATASETS.find((item) => item.key === expected.dataset);

@@ -1,13 +1,9 @@
-import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth/server";
 
-const authMiddleware = auth.middleware({ loginUrl: "/auth/sign-in" });
-
-export function proxy(request: NextRequest) {
-  if (request.headers.has("Next-Action")) return;
-  return authMiddleware(request);
-}
+export default auth.middleware({
+  loginUrl: "/auth/sign-in",
+});
 
 export const config = {
-  matcher: ["/", "/account/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

@@ -36,7 +36,7 @@ The initial schema is provisioned on the Neon `gridtwin` database. It includes o
 
 The SQL baseline is stored in `drizzle/0000_initial.sql`. Use Drizzle for subsequent schema changes; do not re-run the baseline against an already-provisioned database.
 
-## Data integrity
+## EPRA historical baseline\nThe public reference dataset currently includes 51 extracted facts from EPRA's *Energy & Petroleum Statistics Report for the year ended 30 June 2026* (published 28 September 2026). It covers peak demand, monthly demand progression, generation mix, regional consumption, customer categories, imports, installed capacity and connected customers. The dashboard labels these as historical FY 2025/26 values, not live telemetry. Source PDF: https://epra.go.ke/sites/default/files/2026-09/Energy%20%26%20Petroleum%20Statistics%20Report%202026.pdf\n\n## Data integrity
 - Never present sample, estimated, forecast, stale or unverified data as live measurements.
 - Every energy observation references a source document and reporting period.
 - Store source URL, checksum, publication/ingestion timestamps and validation state.

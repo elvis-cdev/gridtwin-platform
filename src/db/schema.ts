@@ -1,6 +1,8 @@
 import {
   boolean,
+  date,
   index,
+  integer,
   jsonb,
   numeric,
   pgTable,
@@ -97,6 +99,32 @@ export const energyObservations = pgTable(
   (table) => [
     index("energy_observations_org_period_idx").on(table.organizationId, table.periodStart),
     index("energy_observations_metric_idx").on(table.metricKey, table.geography),
+  ],
+);
+
+
+export const publicEnergyFacts = pgTable(
+  "public_energy_facts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sourceDocumentId: uuid("source_document_id").notNull().references(() => sourceDocuments.id, { onDelete: "restrict" }),
+    metricKey: text("metric_key").notNull(),
+    metricLabel: text("metric_label").notNull(),
+    geography: text("geography").notNull().default("Kenya"),
+    category: text("category"),
+    metricValue: numeric("metric_value", { precision: 20, scale: 6 }).notNull(),
+    unit: text("unit").notNull(),
+    periodStart: date("period_start", { mode: "string" }).notNull(),
+    periodEnd: date("period_end", { mode: "string" }).notNull(),
+    dataStatus: text("data_status").notNull().default("historical"),
+    qualityStatus: text("quality_status").notNull().default("validated"),
+    sourcePage: integer("source_page"),
+    sourceNote: text("source_note"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("public_energy_facts_metric_period_idx").on(table.metricKey, table.periodStart, table.periodEnd),
+    index("public_energy_facts_geo_idx").on(table.geography, table.metricKey),
   ],
 );
 

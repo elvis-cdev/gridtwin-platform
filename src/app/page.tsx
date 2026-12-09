@@ -13,7 +13,7 @@ const nav = [
 ];
 type OrganizationSummary = { id: string; name: string; slug: string; role?: string };
 type EnergySummary = {
- metrics: { peakDemandMw: number | null; totalGenerationGwh: number | null; importsGwh: number | null; connectedCustomers: number | null };
+ metrics: { peakDemandMw: number | null; totalGenerationGwh: number | null; importsGwh: number | null; installedCapacityMw: number | null; connectedCustomers: number | null };
  demandTrend: { month: string; demandMw: number }[];
  generationMix: { source: string; share: number }[];
  regionalConsumption: { region: string; consumptionGwh: number }[];

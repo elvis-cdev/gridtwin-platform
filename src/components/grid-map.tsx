@@ -230,12 +230,12 @@ export default function GridMap({ organizationId }: { organizationId?: string })
     stationSource?.setData({ type: "FeatureCollection", features: features.filter((feature) => feature.properties.gridLayer === "stations") });
     updateVisibility(layers);
     if (features.length) {
-      let bounds: maplibregl.LngLatBounds | null = null;
+      const bounds = { current: null as maplibregl.LngLatBounds | null };
       const visit = (value: unknown) => {
         if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") {
           const coordinate: [number, number] = [value[0], value[1]];
-          if (!bounds) bounds = new maplibregl.LngLatBounds(coordinate, coordinate);
-          else bounds.extend(coordinate);
+          if (!bounds.current) bounds.current = new maplibregl.LngLatBounds(coordinate, coordinate);
+          else bounds.current.extend(coordinate);
         } else if (Array.isArray(value)) value.forEach(visit);
       };
       const visitGeometry = (geometry: GeoJSON.Geometry) => {
@@ -243,7 +243,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         else geometry.geometries.forEach(visitGeometry);
       };
       features.forEach((feature) => visitGeometry(feature.geometry));
-      if (bounds) mapRef.current?.fitBounds(bounds, { padding: 70, maxZoom: 11, duration: 900 });
+      if (bounds.current) mapRef.current?.fitBounds(bounds.current, { padding: 70, maxZoom: 11, duration: 900 });
     }
   }, [data, features, layers, mapReady, updateVisibility]);
 

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@neondatabase/auth": "0.7.0-beta",
+    "@neondatabase/auth": "0.6.0-beta",
     "@neondatabase/auth-ui": "0.4.0-beta",
     "@neondatabase/serverless": "latest",
     "@types/node": "^22.15.30",

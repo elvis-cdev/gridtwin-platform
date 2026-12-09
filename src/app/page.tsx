@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import GridMap from "@/components/grid-map";
+import dynamic from "next/dynamic";
+const GridMap = dynamic(() => import("@/components/grid-map"), { ssr: false, loading: () => <div className="flex min-h-[540px] items-center justify-center rounded-2xl border border-slate-800 bg-[#0b1421] text-sm text-slate-400">Loading Kenya grid map…</div> });
 import { UserButton } from "@neondatabase/auth-ui";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from "recharts";
 import { Activity, AlertTriangle, ArrowUpRight, Bell, Building2, ChevronDown, ChevronRight, CircleHelp, Database, Download, FileBarChart, Gauge, Globe2, Grid2X2, Layers3, Menu, MoreHorizontal, Network, Search, Settings2, ShieldCheck, Sparkles, Users, Zap, X } from "lucide-react";

@@ -30,7 +30,8 @@
     "recharts": "^2.15.3",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "maplibre-gl": "^5.6.0"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.4",

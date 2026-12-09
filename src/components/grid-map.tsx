@@ -272,10 +272,24 @@ export default function GridMap({ organizationId }: { organizationId?: string })
       const syncResponse = await fetch("/api/infrastructure", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId }),
+        body: JSON.stringify({ action: "start", organizationId }),
       });
       const syncPayload = await syncResponse.json();
-      if (!syncResponse.ok) throw new Error(syncPayload.error ?? "Could not fetch Kenya infrastructure.");
+      if (!syncResponse.ok) throw new Error(syncPayload.error ?? "Could not discover Kenya infrastructure.");
+
+      let completed = 0;
+      for (const resource of syncPayload.resources as Array<{ id: string; name: string }>) {
+        setSyncSummary("Processing " + (completed + 1) + " of " + syncPayload.totalResourceCount + ": " + resource.name);
+        const resourceResponse = await fetch("/api/infrastructure", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "resource", organizationId, resourceId: resource.id }),
+        });
+        const resourcePayload = await resourceResponse.json();
+        if (!resourceResponse.ok) throw new Error(resourcePayload.error ?? "Could not process " + resource.name + ".");
+        completed = resourcePayload.completedResourceCount ?? completed + 1;
+      }
+      if (completed !== syncPayload.totalResourceCount) throw new Error("The infrastructure import did not finish all discovered resources.");
 
       const manifestResponse = await fetch("/api/infrastructure?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
       const manifest = await manifestResponse.json();
@@ -305,7 +319,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
       setData({ type: "FeatureCollection", features: importedFeatures });
       setFilename("EnergyData.info · Kenya electricity network, transmission stations and distribution transformers");
       setSelected(null);
-      setSyncSummary("Imported " + importedFeatures.length.toLocaleString() + " features across " + syncPayload.resourceCount + " GeoJSON resources. Source dates are retained in the dataset manifest.");
+      setSyncSummary("Imported " + importedFeatures.length.toLocaleString() + " features across " + syncPayload.totalResourceCount + " GeoJSON resources. Source dates are retained in the dataset manifest.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Infrastructure initialization failed.");
     } finally {

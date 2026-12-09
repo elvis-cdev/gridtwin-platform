@@ -44,7 +44,7 @@ async function authorizeOrganization(organizationId: string, write: boolean) {
   const { data: session } = await auth.getSession();
   if (!session?.user) return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   const role = await getDb().transaction(async (tx) => {
-    await tx.execute(sql\x60select set_config('app.user_id', \x24{session.user.id}, true)\x60);
+    await tx.execute(sql`select set_config('app.user_id', ${session.user.id}, true)`);
     const [membership] = await tx.select({ role: organizationMembers.role }).from(organizationMembers)
       .where(and(eq(organizationMembers.organizationId, organizationId), eq(organizationMembers.userId, session.user.id))).limit(1);
     return membership?.role ?? null;

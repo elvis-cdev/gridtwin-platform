@@ -52,3 +52,7 @@ GitHub Actions runs TypeScript checks, ESLint and a production build on pushes a
 
 ## Current status
 The responsive workspace UI, Managed Better Auth foundation, organization onboarding, Neon Postgres schema and EPRA FY 2025/26 historical baseline are in place. The Digital Twin view accepts GeoJSON and OpenStreetMap Overpass JSON exports for local map rendering. Imported geometry is not live telemetry; real-time status and power flow are not inferred.
+
+
+## Automated Kenya infrastructure ingestion
+The Digital Twin module can initialize public Kenya infrastructure directly from the ENERGYDATA.INFO CKAN catalogue. It discovers GeoJSON resources for distribution transformers, transmission stations, and the voltage-specific electricity network; validates each GeoJSON FeatureCollection; stores immutable, checksum-addressed source files in a private Neon Object Storage bucket; and publishes an organization-scoped manifest only after all resources have been processed. The API issues short-lived signed download URLs to authorized organization members. Catalogue metadata dates and per-resource modification dates are retained separately because they do not necessarily represent the original survey date. Manual GeoJSON/Overpass import remains available as a fallback. The automated import requires the `gridtwin-infrastructure` bucket and the `AWS_*` / `GRIDTWIN_DATA_BUCKET` environment variables.

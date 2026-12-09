@@ -30,7 +30,7 @@ function toFeatureCollection(input: unknown): Collection {
         type: "FeatureCollection",
         features: (object.features as Feature[]).map((feature) => ({
           ...feature,
-          properties: { ...(feature.properties ?? {}), voltageClass: voltageClass((feature.properties ?? {}) as Record<string, unknown>) },
+          properties: { ...(feature.properties ?? {}), assetType: (feature.properties as Record<string, unknown> | null)?.power ?? (feature.properties as Record<string, unknown> | null)?.assetType ?? "", voltageClass: voltageClass((feature.properties ?? {}) as Record<string, unknown>) },
         })),
       };
     }
@@ -113,7 +113,7 @@ export default function GridMap() {
       map.addSource("grid-network", { type: "geojson", data: emptyCollection });
       map.addLayer({
         id: "grid-lines-casing", type: "line", source: "grid-network",
-        filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]],
+        filter: ["==", ["geometry-type"], "LineString"],
         paint: { "line-color": "#06111f", "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2.8, 10, 7, 14, 11], "line-opacity": 0.92 },
       });
       map.addLayer({

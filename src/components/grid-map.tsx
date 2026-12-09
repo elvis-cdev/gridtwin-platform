@@ -18,7 +18,9 @@ function voltageClass(properties: Record<string, unknown>) {
   if (kv >= 400) return "400kV+";
   if (kv >= 200) return "220kV";
   if (kv >= 100) return "110kV";
+  if (kv >= 60) return "66kV";
   if (kv >= 30) return "33kV";
+  if (kv >= 10) return "11kV";
   return "Other";
 }
 
@@ -139,7 +141,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         id: "grid-lines", type: "line", source: "grid-network",
         filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]],
         paint: {
-          "line-color": ["match", ["get", "voltageClass"], "400kV+", "#f97316", "220kV", "#f5c451", "110kV", "#4e9cff", "33kV", "#48c7bb", "#94a3b8"],
+          "line-color": ["match", ["get", "voltageClass"], "400kV+", "#f97316", "220kV", "#f5c451", "110kV", "#4e9cff", "66kV", "#c084fc", "33kV", "#48c7bb", "11kV", "#34d399", "#94a3b8"],
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 10, 3, 14, 5],
           "line-opacity": 0.96,
         },

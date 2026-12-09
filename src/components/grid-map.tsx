@@ -230,20 +230,20 @@ export default function GridMap({ organizationId }: { organizationId?: string })
     stationSource?.setData({ type: "FeatureCollection", features: features.filter((feature) => feature.properties.gridLayer === "stations") });
     updateVisibility(layers);
     if (features.length) {
-      const coordinates: [number, number][] = [];
+      let bounds: maplibregl.LngLatBounds | null = null;
       const visit = (value: unknown) => {
-        if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") coordinates.push([value[0], value[1]]);
-        else if (Array.isArray(value)) value.forEach(visit);
+        if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") {
+          const coordinate: [number, number] = [value[0], value[1]];
+          if (!bounds) bounds = new maplibregl.LngLatBounds(coordinate, coordinate);
+          else bounds.extend(coordinate);
+        } else if (Array.isArray(value)) value.forEach(visit);
       };
       const visitGeometry = (geometry: GeoJSON.Geometry) => {
         if ("coordinates" in geometry) visit(geometry.coordinates);
         else geometry.geometries.forEach(visitGeometry);
       };
       features.forEach((feature) => visitGeometry(feature.geometry));
-      if (coordinates.length) {
-        const bounds = coordinates.reduce((bounds, coordinate) => bounds.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
-        mapRef.current?.fitBounds(bounds, { padding: 70, maxZoom: 11, duration: 900 });
-      }
+      if (bounds) mapRef.current?.fitBounds(bounds, { padding: 70, maxZoom: 11, duration: 900 });
     }
   }, [data, features, layers, mapReady, updateVisibility]);
 
@@ -277,8 +277,10 @@ export default function GridMap({ organizationId }: { organizationId?: string })
       const syncPayload = await syncResponse.json();
       if (!syncResponse.ok) throw new Error(syncPayload.error ?? "Could not discover Kenya infrastructure.");
 
-      let completed = 0;
+      const completedIds = new Set<string>(syncPayload.completedResourceIds ?? []);
+      let completed = completedIds.size;
       for (const resource of syncPayload.resources as Array<{ id: string; name: string }>) {
+        if (completedIds.has(resource.id)) continue;
         setSyncSummary("Processing " + (completed + 1) + " of " + syncPayload.totalResourceCount + ": " + resource.name);
         const resourceResponse = await fetch("/api/infrastructure", {
           method: "POST",
@@ -288,6 +290,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         const resourcePayload = await resourceResponse.json();
         if (!resourceResponse.ok) throw new Error(resourcePayload.error ?? "Could not process " + resource.name + ".");
         completed = resourcePayload.completedResourceCount ?? completed + 1;
+        completedIds.add(resource.id);
       }
       if (completed !== syncPayload.totalResourceCount) throw new Error("The infrastructure import did not finish all discovered resources.");
 

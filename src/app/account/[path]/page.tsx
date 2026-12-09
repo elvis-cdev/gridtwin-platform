@@ -1,0 +1,21 @@
+import { AccountView } from "@neondatabase/auth-ui";
+import { accountViewPaths } from "@neondatabase/auth-ui/server";
+
+export const dynamic = "force-dynamic";
+
+export function generateStaticParams() {
+  return Object.values(accountViewPaths).map((path) => ({ path }));
+}
+
+export default async function AccountPage({
+  params,
+}: {
+  params: Promise<{ path: string }>;
+}) {
+  const { path } = await params;
+  return (
+    <main className="mx-auto min-h-screen max-w-4xl p-4 md:p-8">
+      <AccountView path={path} />
+    </main>
+  );
+}

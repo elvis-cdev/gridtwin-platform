@@ -86,6 +86,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
   const [layers, setLayers] = useState<LayerState>({ lines: true, substations: true, plants: true, transformers: true, stations: true });
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncSummary, setSyncSummary] = useState("");
+  const [hasPublishedData, setHasPublishedData] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -320,6 +321,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
       }
       if (!importedFeatures.length) throw new Error("The source files were downloaded but contained no mappable features.");
       setData({ type: "FeatureCollection", features: importedFeatures });
+      setHasPublishedData(true);
       setFilename("EnergyData.info · Kenya electricity network, transmission stations and distribution transformers");
       setSelected(null);
       setSyncSummary("Imported " + importedFeatures.length.toLocaleString() + " features across " + syncPayload.totalResourceCount + " GeoJSON resources. Source dates are retained in the dataset manifest.");
@@ -329,6 +331,46 @@ export default function GridMap({ organizationId }: { organizationId?: string })
       setSyncBusy(false);
     }
   };
+
+  useEffect(() => {
+    if (!organizationId) return;
+    let cancelled = false;
+    const loadPublished = async () => {
+      const response = await fetch("/api/infrastructure?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
+      if (response.status === 404) return;
+      const manifest = await response.json();
+      if (!response.ok) throw new Error(manifest.error ?? "Could not load saved infrastructure.");
+      const importedFeatures: Feature[] = [];
+      for (const resource of manifest.resources as Array<{ downloadUrl: string; dataset: string; name: string; sourceUrl: string }>) {
+        const fileResponse = await fetch(resource.downloadUrl);
+        if (!fileResponse.ok) throw new Error("Could not load " + resource.name + " from GridTwin storage.");
+        const collection = toFeatureCollection(await fileResponse.json());
+        for (const feature of collection.features) {
+          const properties = feature.properties ?? {};
+          importedFeatures.push({
+            ...feature,
+            properties: {
+              ...properties,
+              gridLayer: resource.dataset,
+              assetType: resource.dataset === "transformers" ? "transformer" : resource.dataset === "stations" ? "transmission_station" : properties.power ?? properties.assetType ?? "power_line",
+              sourceName: resource.name,
+              sourceUrl: resource.sourceUrl,
+              voltageClass: voltageClass(properties),
+            },
+          });
+        }
+      }
+      if (cancelled || !importedFeatures.length) return;
+      setData({ type: "FeatureCollection", features: importedFeatures });
+      setHasPublishedData(true);
+      setFilename("Saved EnergyData.info infrastructure snapshot");
+      setSyncSummary("Loaded " + importedFeatures.length.toLocaleString() + " published features. Last synchronized " + new Date(manifest.syncedAt).toLocaleString() + ".");
+    };
+    loadPublished().catch((cause) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load saved infrastructure.");
+    });
+    return () => { cancelled = true; };
+  }, [organizationId]);
 
   const searchMatches = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -354,7 +396,7 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={initializeKenyaInfrastructure} disabled={!organizationId || syncBusy} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
-            <Activity size={15}/>{syncBusy ? "Fetching & processing…" : "Initialize Kenya infrastructure"}
+            <Activity size={15}/>{syncBusy ? "Fetching & processing…" : hasPublishedData ? "Refresh Kenya infrastructure" : "Initialize Kenya infrastructure"}
           </button>
           <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/5">
             <Upload size={15}/> Manual JSON import

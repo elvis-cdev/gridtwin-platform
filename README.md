@@ -1,11 +1,29 @@
 # GridTwin Platform
 
-A new enterprise energy-intelligence SaaS foundation. This repository is independent of the original [grid prototype](https://github.com/elvis-cdev/grid), which remains untouched.
+An enterprise energy-intelligence SaaS foundation. This repository is independent of the original [grid prototype](https://github.com/elvis-cdev/grid), which remains untouched.
 
 ## Stack
 - Next.js 15 / React 19 / TypeScript
-- Tailwind CSS
-- Recharts and Lucide icons
+- Tailwind CSS, Recharts and Lucide
+- Neon Managed Better Auth
+- Neon Postgres with Drizzle ORM
+- PostgreSQL row-level security for organization-scoped data
+
+## Infrastructure
+- Neon project: `gridtwin-platform`
+- Project ID: `weathered-snow-16413620`
+- Region: `aws-us-east-2`
+- Database: `gridtwin`
+- Default branch: `main`
+- Authentication: Managed Better Auth (`neon_auth` schema)
+
+## Environment
+Copy `.env.example` to `.env.local` and set:
+- `DATABASE_URL`: pooled Neon connection string for the `gridtwin` database.
+- `NEON_AUTH_BASE_URL`: the Managed Better Auth URL for this project.
+- `NEON_AUTH_COOKIE_SECRET`: random secret, at least 32 characters.
+
+Do not commit real credentials. Set the same variables in Vercel for Preview and Production environments. Add the deployed hostnames to Neon Auth trusted domains before enabling production sign-in.
 
 ## Run locally
 ```bash
@@ -13,22 +31,21 @@ npm install
 npm run dev
 ```
 
-## Current status
-The first UI foundation includes a responsive enterprise shell, workspace navigation, overview dashboard, charts, and module placeholders. All displayed energy figures are explicitly illustrative demo values. They are not live telemetry or verified EPRA measurements.
+## Database
+The initial schema is provisioned on the Neon `gridtwin` database. It includes organizations, memberships, source registry, source documents, energy observations, infrastructure assets and audit logs. Tenant-owned tables use PostgreSQL row-level security. Authenticated server operations must set `app.user_id` and `app.organization_id` inside each transaction.
 
-## Product principles
-- Never present sample, estimated, forecast, or stale data as live measurements.
-- Every production metric must be traceable to a source, reporting period, ingestion timestamp, and validation status.
+The SQL baseline is stored in `drizzle/0000_initial.sql`. Use Drizzle for subsequent schema changes; do not re-run the baseline against an already-provisioned database.
+
+## Data integrity
+- Never present sample, estimated, forecast, stale or unverified data as live measurements.
+- Every energy observation references a source document and reporting period.
+- Store source URL, checksum, publication/ingestion timestamps and validation state.
+- Global source registry entries can be shared; tenant observations and assets are isolated.
 - The Intelligence Assistant will be read-only against the digital twin; it must not mutate map or asset state.
-- Multi-organization data isolation must be enforced in database queries and server-side authorization, not merely in the UI.
 - The future 3D Digital Twin will be a separate module. The existing 2D prototype/map is not replaced here.
 
-## Planned platform modules
-Overview · Digital Twin · Generation · Consumption · Infrastructure · Grid Analytics · Risk & Reliability · Intelligence Assistant · Reports · Data Sources · Team & Access · Organizations · Audit Logs · Settings.
+## CI
+GitHub Actions runs TypeScript checks, ESLint and a production build on pushes and pull requests to `main`.
 
-## Next engineering milestones
-1. Establish database schema, authentication, organization membership and role-based authorization.
-2. Build ingestion jobs and source registry for EPRA publications and other verified datasets.
-3. Normalize generation, demand, customer, tariff and infrastructure datasets with provenance.
-4. Add analytics APIs and tenant-scoped dashboards.
-5. Build the independent 3D experience after the data and asset model are reliable.
+## Current status
+The responsive workspace UI is in place. Managed authentication and the first organization/database foundation are connected. Energy dashboard figures remain illustrative and are not live telemetry or verified EPRA measurements.

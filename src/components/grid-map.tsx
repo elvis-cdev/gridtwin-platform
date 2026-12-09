@@ -199,10 +199,10 @@ export default function GridMap({ organizationId }: { organizationId?: string })
         const feature = event.features?.[0];
         const clusterId = feature?.properties?.cluster_id;
         const source = map.getSource("grid-transformers") as GeoJSONSource;
-        if (typeof clusterId === "number") {
-          source.getClusterExpansionZoom(clusterId, (error, zoom) => {
-            if (!error && feature?.geometry.type === "Point") map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom });
-          });
+        if (typeof clusterId === "number" && feature?.geometry.type === "Point") {
+          source.getClusterExpansionZoom(clusterId).then((zoom: number) => {
+            map.easeTo({ center: feature.geometry.coordinates as [number, number], zoom });
+          }).catch(() => undefined);
         }
       });
       map.on("click", "grid-plants", (event) => {

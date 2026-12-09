@@ -183,7 +183,11 @@ export default function GridMap() {
         if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") coordinates.push([value[0], value[1]]);
         else if (Array.isArray(value)) value.forEach(visit);
       };
-      features.forEach((feature) => visit(feature.geometry.coordinates));
+      const visitGeometry = (geometry: GeoJSON.Geometry) => {
+        if ("coordinates" in geometry) visit(geometry.coordinates);
+        else geometry.geometries.forEach(visitGeometry);
+      };
+      features.forEach((feature) => visitGeometry(feature.geometry));
       if (coordinates.length) {
         const bounds = coordinates.reduce((bounds, coordinate) => bounds.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
         mapRef.current?.fitBounds(bounds, { padding: 70, maxZoom: 11, duration: 900 });

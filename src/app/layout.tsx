@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { NeonAuthUIProvider } from "@neondatabase/auth-ui";
-import { authClient } from "@/lib/auth/client";
+import { AuthProvider } from "@/components/auth-provider";
 import "@neondatabase/auth-ui/css";
 import "./globals.css";
 
@@ -13,9 +12,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
-        <NeonAuthUIProvider authClient={authClient} emailOTP>
-          {children}
-        </NeonAuthUIProvider>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

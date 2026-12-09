@@ -171,6 +171,8 @@ export async function POST(request: Request) {
       });
     }
 
+    if (parsed.data.action !== "resource") return NextResponse.json({ error: "Unsupported infrastructure action." }, { status: 400 });
+
     const progress = await readJsonObject(storage, progressKey) as { runId: string; status: string; expectedResources: ExpectedResource[]; datasets: Record<string, DatasetMetadata>; resources: ImportedResource[] } | null;
     if (!progress || progress.status !== "processing") return NextResponse.json({ error: "Start an infrastructure import before processing resources." }, { status: 409 });
     const expected = progress.expectedResources.find((item) => item.id === parsed.data.resourceId);

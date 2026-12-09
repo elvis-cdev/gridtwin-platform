@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { NeonAuthUIProvider } from "@neondatabase/auth-ui";
 import { authClient } from "@/lib/auth/client";
+import "@neondatabase/auth-ui/css";
 import "./globals.css";
 
 export const metadata: Metadata = {

@@ -405,9 +405,9 @@ export default function GridMap({ organizationId }: { organizationId?: string })
           <div><h2 className="text-sm font-bold text-white">Kenya transmission network</h2><p className="mt-1 text-[10px] text-slate-400">Geospatial asset explorer · imported source data</p></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={initializeKenyaInfrastructure} disabled={!organizationId || syncBusy} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+          {organizationId ? <button type="button" onClick={initializeKenyaInfrastructure} disabled={syncBusy} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
             <Activity size={15}/>{syncBusy ? "Fetching & processing…" : hasPublishedData ? "Refresh Kenya infrastructure" : "Initialize Kenya infrastructure"}
-          </button>
+          </button> : <span className="flex h-10 items-center rounded-lg border border-white/10 px-4 text-xs font-medium text-slate-400">Public map preview · read-only</span>}
           <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/5">
             <Upload size={15}/> Manual JSON import
             <input type="file" multiple accept=".json,.geojson,application/json" className="hidden" onChange={(event) => importFiles(event.target.files)}/>

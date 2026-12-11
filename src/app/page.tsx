@@ -4,14 +4,13 @@ import dynamic from "next/dynamic";
 const GridMap = dynamic(() => import("@/components/grid-map"), { ssr: false, loading: () => <div className="flex min-h-[540px] items-center justify-center rounded-2xl border border-slate-800 bg-[#0b1421] text-sm text-slate-400">Loading Kenya grid map…</div> });
 import EnergyModule from "@/components/energy-module";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, BarChart, Bar } from "recharts";
-import { Activity, AlertTriangle, Bell, Building2, ChevronDown, ChevronRight, CircleHelp, Database, Download, FileBarChart, Gauge, Globe2, Grid2X2, Layers3, Menu, MoreHorizontal, Network, Search, Settings2, ShieldCheck, Sparkles, Users, Zap, X } from "lucide-react";
+import { Activity, AlertTriangle, Bell, Building2, ChevronRight, CircleHelp, Database, Download, FileBarChart, Gauge, Globe2, Grid2X2, Layers3, Menu, MoreHorizontal, Network, Search, Settings2, ShieldCheck, Sparkles, Users, Zap, X } from "lucide-react";
 
 const nav = [
  {label:"WORKSPACE",items:[["Overview",Grid2X2],["Digital Twin",Globe2],["Generation",Zap],["Consumption",Activity],["Infrastructure",Network],["Grid Analytics",FileBarChart]]},
  {label:"INTELLIGENCE",items:[["Risk & Reliability",ShieldCheck],["Intelligence Assistant",Sparkles],["Reports",FileBarChart]]},
  {label:"MANAGEMENT",items:[["Data Sources",Database],["Team & Access",Users],["Organizations",Building2],["Audit Logs",Layers3],["Settings",Settings2]]}
 ];
-type OrganizationSummary = { id: string; name: string; slug: string; role?: string };
 type EnergySummary = {
  metrics: { peakDemandMw: number | null; totalGenerationGwh: number | null; importsGwh: number | null; installedCapacityMw: number | null; connectedCustomers: number | null };
  demandTrend: { month: string; demandMw: number }[];

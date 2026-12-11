@@ -1,17 +1,11 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { auth } from "@/lib/auth/server";
 import { getDb } from "@/db";
 import { publicEnergyFacts, sourceDocuments } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const { data: session } = await auth.getSession();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   const db = getDb();
   const [facts, documents] = await Promise.all([
     db.select().from(publicEnergyFacts),

@@ -6,7 +6,7 @@ import { Activity, FileJson, Layers3, MapPin, Search, Upload, X } from "lucide-r
 
 type Feature = GeoJSON.Feature<GeoJSON.Geometry, Record<string, unknown>>;
 type Collection = GeoJSON.FeatureCollection<GeoJSON.Geometry, Record<string, unknown>>;
-type LayerState = { lines: boolean; substations: boolean; plants: boolean };
+type LayerState = { lines: boolean; substations: boolean; plants: boolean; transformers: boolean; stations: boolean };
 
 const emptyCollection: Collection = { type: "FeatureCollection", features: [] };
 const BASE_STYLE = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
@@ -18,7 +18,9 @@ function voltageClass(properties: Record<string, unknown>) {
   if (kv >= 400) return "400kV+";
   if (kv >= 200) return "220kV";
   if (kv >= 100) return "110kV";
+  if (kv >= 60) return "66kV";
   if (kv >= 30) return "33kV";
+  if (kv >= 10) return "11kV";
   return "Other";
 }
 
@@ -77,13 +79,17 @@ function countBy(features: Feature[], predicate: (feature: Feature) => boolean) 
   return features.filter(predicate).length;
 }
 
-export default function GridMap() {
+export default function GridMap({ organizationId }: { organizationId?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const autoInitRef = useRef(false);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [data, setData] = useState<Collection>(emptyCollection);
   const [filename, setFilename] = useState("");
   const [error, setError] = useState("");
-  const [layers, setLayers] = useState<LayerState>({ lines: true, substations: true, plants: true });
+  const [layers, setLayers] = useState<LayerState>({ lines: true, substations: true, plants: true, transformers: true, stations: true });
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncSummary, setSyncSummary] = useState("");
+  const [hasPublishedData, setHasPublishedData] = useState(false);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -92,6 +98,8 @@ export default function GridMap() {
   const lineCount = useMemo(() => countBy(features, (feature) => feature.geometry.type === "LineString" || feature.geometry.type === "MultiLineString"), [features]);
   const substationCount = useMemo(() => countBy(features, (feature) => String(feature.properties.power ?? feature.properties.assetType ?? "").includes("substation")), [features]);
   const plantCount = useMemo(() => countBy(features, (feature) => ["plant", "generator"].includes(String(feature.properties.power ?? feature.properties.assetType ?? ""))), [features]);
+  const transformerCount = useMemo(() => countBy(features, (feature) => feature.properties.gridLayer === "transformers"), [features]);
+  const stationCount = useMemo(() => countBy(features, (feature) => feature.properties.gridLayer === "stations"), [features]);
 
   const updateVisibility = useCallback((next: LayerState) => {
     const map = mapRef.current;
@@ -101,6 +109,10 @@ export default function GridMap() {
     if (map.getLayer("grid-assets")) map.setLayoutProperty("grid-assets", "visibility", next.substations ? "visible" : "none");
     if (map.getLayer("grid-substation-areas")) map.setLayoutProperty("grid-substation-areas", "visibility", next.substations ? "visible" : "none");
     if (map.getLayer("grid-plants")) map.setLayoutProperty("grid-plants", "visibility", next.plants ? "visible" : "none");
+    for (const id of ["transformer-points", "transformer-clusters", "transformer-cluster-count"]) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", next.transformers ? "visible" : "none");
+    }
+    if (map.getLayer("transmission-stations")) map.setLayoutProperty("transmission-stations", "visibility", next.stations ? "visible" : "none");
   }, []);
 
   useEffect(() => {
@@ -119,6 +131,8 @@ export default function GridMap() {
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     map.on("load", () => {
       map.addSource("grid-network", { type: "geojson", data: emptyCollection });
+      map.addSource("grid-transformers", { type: "geojson", data: emptyCollection, cluster: true, clusterRadius: 42, clusterMaxZoom: 10 });
+      map.addSource("grid-stations", { type: "geojson", data: emptyCollection });
       map.addLayer({
         id: "grid-lines-casing", type: "line", source: "grid-network",
         filter: ["==", ["geometry-type"], "LineString"],
@@ -128,7 +142,7 @@ export default function GridMap() {
         id: "grid-lines", type: "line", source: "grid-network",
         filter: ["in", ["geometry-type"], ["literal", ["LineString", "MultiLineString"]]],
         paint: {
-          "line-color": ["match", ["get", "voltageClass"], "400kV+", "#f97316", "220kV", "#f5c451", "110kV", "#4e9cff", "33kV", "#48c7bb", "#94a3b8"],
+          "line-color": ["match", ["get", "voltageClass"], "400kV+", "#f97316", "220kV", "#f5c451", "110kV", "#4e9cff", "66kV", "#c084fc", "33kV", "#48c7bb", "11kV", "#34d399", "#94a3b8"],
           "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.1, 10, 3, 14, 5],
           "line-opacity": 0.96,
         },
@@ -148,6 +162,26 @@ export default function GridMap() {
         filter: ["all", ["==", ["geometry-type"], "Point"], ["in", ["get", "assetType"], ["literal", ["plant", "generator"]]]],
         paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 4, 10, 7, 14, 10], "circle-color": "#a78bfa", "circle-stroke-color": "#f5f3ff", "circle-stroke-width": 1.5 },
       });
+      map.addLayer({
+        id: "transformer-clusters", type: "circle", source: "grid-transformers",
+        filter: ["has", "point_count"],
+        paint: { "circle-color": "#f59e0b", "circle-radius": ["step", ["get", "point_count"], 13, 100, 18, 1000, 24], "circle-stroke-color": "#fff7ed", "circle-stroke-width": 1.5 },
+      });
+      map.addLayer({
+        id: "transformer-cluster-count", type: "symbol", source: "grid-transformers",
+        filter: ["has", "point_count"],
+        layout: { "text-field": ["get", "point_count_abbreviated"], "text-size": 10 },
+        paint: { "text-color": "#172033" },
+      });
+      map.addLayer({
+        id: "transformer-points", type: "circle", source: "grid-transformers",
+        filter: ["!", ["has", "point_count"]],
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 2.2, 10, 4.5, 14, 7], "circle-color": "#f59e0b", "circle-stroke-color": "#fff7ed", "circle-stroke-width": 1, "circle-opacity": 0.94 },
+      });
+      map.addLayer({
+        id: "transmission-stations", type: "circle", source: "grid-stations",
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 5, 10, 8, 14, 11], "circle-color": "#22d3ee", "circle-stroke-color": "#ecfeff", "circle-stroke-width": 2, "circle-opacity": 0.98 },
+      });
       map.on("click", "grid-lines", (event) => {
         const feature = event.features?.[0];
         if (feature) setSelected((feature.properties ?? {}) as Record<string, unknown>);
@@ -156,11 +190,30 @@ export default function GridMap() {
         const feature = event.features?.[0];
         if (feature) setSelected((feature.properties ?? {}) as Record<string, unknown>);
       });
+      map.on("click", "transformer-points", (event) => {
+        const feature = event.features?.[0];
+        if (feature) setSelected((feature.properties ?? {}) as Record<string, unknown>);
+      });
+      map.on("click", "transmission-stations", (event) => {
+        const feature = event.features?.[0];
+        if (feature) setSelected((feature.properties ?? {}) as Record<string, unknown>);
+      });
+      map.on("click", "transformer-clusters", (event) => {
+        const feature = event.features?.[0];
+        const clusterId = feature?.properties?.cluster_id;
+        const source = map.getSource("grid-transformers") as GeoJSONSource;
+        if (typeof clusterId === "number" && feature?.geometry.type === "Point") {
+          const center = feature.geometry.coordinates as [number, number];
+          source.getClusterExpansionZoom(clusterId).then((zoom: number) => {
+            map.easeTo({ center, zoom });
+          }).catch(() => undefined);
+        }
+      });
       map.on("click", "grid-plants", (event) => {
         const feature = event.features?.[0];
         if (feature) setSelected((feature.properties ?? {}) as Record<string, unknown>);
       });
-      for (const layer of ["grid-lines", "grid-assets", "grid-plants"]) {
+      for (const layer of ["grid-lines", "grid-assets", "grid-plants", "transformer-points", "transformer-clusters", "transmission-stations"]) {
         map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
       }
@@ -175,23 +228,27 @@ export default function GridMap() {
   useEffect(() => {
     if (!mapReady) return;
     const source = mapRef.current?.getSource("grid-network") as GeoJSONSource | undefined;
-    source?.setData(data);
+    const transformerSource = mapRef.current?.getSource("grid-transformers") as GeoJSONSource | undefined;
+    const stationSource = mapRef.current?.getSource("grid-stations") as GeoJSONSource | undefined;
+    source?.setData({ type: "FeatureCollection", features: features.filter((feature) => !["transformers", "stations"].includes(String(feature.properties.gridLayer ?? ""))) });
+    transformerSource?.setData({ type: "FeatureCollection", features: features.filter((feature) => feature.properties.gridLayer === "transformers") });
+    stationSource?.setData({ type: "FeatureCollection", features: features.filter((feature) => feature.properties.gridLayer === "stations") });
     updateVisibility(layers);
     if (features.length) {
-      const coordinates: [number, number][] = [];
+      const bounds = { current: null as maplibregl.LngLatBounds | null };
       const visit = (value: unknown) => {
-        if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") coordinates.push([value[0], value[1]]);
-        else if (Array.isArray(value)) value.forEach(visit);
+        if (Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number") {
+          const coordinate: [number, number] = [value[0], value[1]];
+          if (!bounds.current) bounds.current = new maplibregl.LngLatBounds(coordinate, coordinate);
+          else bounds.current.extend(coordinate);
+        } else if (Array.isArray(value)) value.forEach(visit);
       };
       const visitGeometry = (geometry: GeoJSON.Geometry) => {
         if ("coordinates" in geometry) visit(geometry.coordinates);
         else geometry.geometries.forEach(visitGeometry);
       };
       features.forEach((feature) => visitGeometry(feature.geometry));
-      if (coordinates.length) {
-        const bounds = coordinates.reduce((bounds, coordinate) => bounds.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
-        mapRef.current?.fitBounds(bounds, { padding: 70, maxZoom: 11, duration: 900 });
-      }
+      if (bounds.current) mapRef.current?.fitBounds(bounds.current, { padding: 70, maxZoom: 11, duration: 900 });
     }
   }, [data, features, layers, mapReady, updateVisibility]);
 
@@ -210,6 +267,120 @@ export default function GridMap() {
       setError(cause instanceof Error ? cause.message : "Could not read the selected JSON files.");
     }
   };
+
+  const initializeKenyaInfrastructure = async () => {
+    if (!organizationId || syncBusy) return;
+    setSyncBusy(true);
+    setError("");
+    setSyncSummary("");
+    try {
+      const syncResponse = await fetch("/api/infrastructure", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start", organizationId }),
+      });
+      const syncPayload = await syncResponse.json();
+      if (!syncResponse.ok) throw new Error(syncPayload.error ?? "Could not discover Kenya infrastructure.");
+
+      const completedIds = new Set<string>(syncPayload.completedResourceIds ?? []);
+      let completed = completedIds.size;
+      for (const resource of syncPayload.resources as Array<{ id: string; name: string }>) {
+        if (completedIds.has(resource.id)) continue;
+        setSyncSummary("Processing " + (completed + 1) + " of " + syncPayload.totalResourceCount + ": " + resource.name);
+        const resourceResponse = await fetch("/api/infrastructure", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "resource", organizationId, resourceId: resource.id }),
+        });
+        const resourcePayload = await resourceResponse.json();
+        if (!resourceResponse.ok) throw new Error(resourcePayload.error ?? "Could not process " + resource.name + ".");
+        completed = resourcePayload.completedResourceCount ?? completed + 1;
+        completedIds.add(resource.id);
+      }
+      if (completed !== syncPayload.totalResourceCount) throw new Error("The infrastructure import did not finish all discovered resources.");
+
+      const manifestResponse = await fetch("/api/infrastructure?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
+      const manifest = await manifestResponse.json();
+      if (!manifestResponse.ok) throw new Error(manifest.error ?? "Could not load the imported infrastructure.");
+
+      const importedFeatures: Feature[] = [];
+      for (const resource of manifest.resources as Array<{ downloadUrl: string; dataset: string; name: string; sourceUrl: string }>) {
+        const fileResponse = await fetch(resource.downloadUrl);
+        if (!fileResponse.ok) throw new Error("Could not load " + resource.name + " from GridTwin storage.");
+        const collection = toFeatureCollection(await fileResponse.json());
+        for (const feature of collection.features) {
+          const properties = feature.properties ?? {};
+          importedFeatures.push({
+            ...feature,
+            properties: {
+              ...properties,
+              gridLayer: resource.dataset,
+              assetType: resource.dataset === "transformers" ? "transformer" : resource.dataset === "stations" ? "transmission_station" : properties.power ?? properties.assetType ?? "power_line",
+              sourceName: resource.name,
+              sourceUrl: resource.sourceUrl,
+              voltageClass: voltageClass(properties),
+            },
+          });
+        }
+      }
+      if (!importedFeatures.length) throw new Error("The source files were downloaded but contained no mappable features.");
+      setData({ type: "FeatureCollection", features: importedFeatures });
+      setHasPublishedData(true);
+      setFilename("EnergyData.info · Kenya electricity network, transmission stations and distribution transformers");
+      setSelected(null);
+      setSyncSummary("Imported " + importedFeatures.length.toLocaleString() + " features across " + syncPayload.totalResourceCount + " GeoJSON resources. Source dates are retained in the dataset manifest.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Infrastructure initialization failed.");
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!organizationId) return;
+    let cancelled = false;
+    const loadPublished = async () => {
+      const response = await fetch("/api/infrastructure?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
+      if (response.status === 404) {
+        if (!cancelled && !autoInitRef.current) {
+          autoInitRef.current = true;
+          void initializeKenyaInfrastructure();
+        }
+        return;
+      }
+      const manifest = await response.json();
+      if (!response.ok) throw new Error(manifest.error ?? "Could not load saved infrastructure.");
+      const importedFeatures: Feature[] = [];
+      for (const resource of manifest.resources as Array<{ downloadUrl: string; dataset: string; name: string; sourceUrl: string }>) {
+        const fileResponse = await fetch(resource.downloadUrl);
+        if (!fileResponse.ok) throw new Error("Could not load " + resource.name + " from GridTwin storage.");
+        const collection = toFeatureCollection(await fileResponse.json());
+        for (const feature of collection.features) {
+          const properties = feature.properties ?? {};
+          importedFeatures.push({
+            ...feature,
+            properties: {
+              ...properties,
+              gridLayer: resource.dataset,
+              assetType: resource.dataset === "transformers" ? "transformer" : resource.dataset === "stations" ? "transmission_station" : properties.power ?? properties.assetType ?? "power_line",
+              sourceName: resource.name,
+              sourceUrl: resource.sourceUrl,
+              voltageClass: voltageClass(properties),
+            },
+          });
+        }
+      }
+      if (cancelled || !importedFeatures.length) return;
+      setData({ type: "FeatureCollection", features: importedFeatures });
+      setHasPublishedData(true);
+      setFilename("Saved EnergyData.info infrastructure snapshot");
+      setSyncSummary("Loaded " + importedFeatures.length.toLocaleString() + " published features. Last synchronized " + new Date(manifest.syncedAt).toLocaleString() + ".");
+    };
+    loadPublished().catch((cause) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : "Could not load saved infrastructure.");
+    });
+    return () => { cancelled = true; };
+  }, [organizationId]);
 
   const searchMatches = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -233,10 +404,15 @@ export default function GridMap() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200"><Activity size={19}/></div>
           <div><h2 className="text-sm font-bold text-white">Kenya transmission network</h2><p className="mt-1 text-[10px] text-slate-400">Geospatial asset explorer · imported source data</p></div>
         </div>
-        <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200">
-          <Upload size={15}/> Import network JSON
-          <input type="file" multiple accept=".json,.geojson,application/json" className="hidden" onChange={(event) => importFiles(event.target.files)}/>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {organizationId ? <button type="button" onClick={initializeKenyaInfrastructure} disabled={syncBusy} className="flex h-10 items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 text-xs font-bold text-slate-950 transition hover:bg-cyan-200 disabled:cursor-not-allowed disabled:opacity-50">
+            <Activity size={15}/>{syncBusy ? "Fetching & processing…" : hasPublishedData ? "Refresh Kenya infrastructure" : "Initialize Kenya infrastructure"}
+          </button> : <span className="flex h-10 items-center rounded-lg border border-white/10 px-4 text-xs font-medium text-slate-400">Public map preview · read-only</span>}
+          <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/15 px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/5">
+            <Upload size={15}/> Manual JSON import
+            <input type="file" multiple accept=".json,.geojson,application/json" className="hidden" onChange={(event) => importFiles(event.target.files)}/>
+          </label>
+        </div>
       </div>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_290px]">
         <div className="relative min-h-[540px] bg-[#0b1421]">
@@ -245,7 +421,7 @@ export default function GridMap() {
             <span className="rounded-full border border-white/10 bg-slate-950/80 px-3 py-1.5 text-[10px] font-semibold text-slate-200 backdrop-blur">KENYA · GRID VIEW</span>
             <span className="rounded-full border border-emerald-300/20 bg-emerald-950/70 px-3 py-1.5 text-[10px] font-semibold text-emerald-200 backdrop-blur">{mapReady ? "MAP READY" : "LOADING MAP"}</span>
           </div>
-          {!features.length && <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"><div className="max-w-xs rounded-2xl border border-white/10 bg-slate-950/85 p-6 text-center shadow-2xl backdrop-blur"><FileJson className="mx-auto text-cyan-200" size={30}/><h3 className="mt-3 text-sm font-bold text-white">Bring your network to life</h3><p className="mt-2 text-xs leading-5 text-slate-400">Import a GeoJSON or OpenStreetMap Overpass JSON file to render actual line geometry and mapped assets.</p></div></div>}
+          {!features.length && <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"><div className="max-w-xs rounded-2xl border border-white/10 bg-slate-950/85 p-6 text-center shadow-2xl backdrop-blur"><FileJson className="mx-auto text-cyan-200" size={30}/><h3 className="mt-3 text-sm font-bold text-white">{syncBusy ? "Connecting to Kenya infrastructure" : "Kenya network is not loaded yet"}</h3><p className="mt-2 text-xs leading-5 text-slate-400">{syncBusy ? (syncSummary || "GridTwin is automatically discovering, validating and loading the published network datasets.") : "GridTwin will automatically fetch the published Kenya network when no saved snapshot exists. Manual JSON import is available as a fallback."}</p></div></div>}
           <div className="absolute bottom-4 left-4 flex flex-wrap gap-3 rounded-xl border border-white/10 bg-slate-950/85 px-3 py-2.5 text-[10px] text-slate-300 backdrop-blur">
             <span className="flex items-center gap-1.5"><i className="h-2 w-5 rounded-full bg-orange-500"/>400 kV+</span>
             <span className="flex items-center gap-1.5"><i className="h-2 w-5 rounded-full bg-amber-300"/>220 kV</span>
@@ -261,15 +437,16 @@ export default function GridMap() {
             {searchMatches.length > 0 && <div className="absolute left-0 right-0 top-11 z-20 overflow-hidden rounded-lg border border-white/10 bg-[#17263a] shadow-xl">{searchMatches.map((feature,index)=><button key={index} onClick={()=>selectSearchResult(feature)} className="block w-full border-b border-white/5 px-3 py-2 text-left text-[10px] text-slate-200 hover:bg-white/5">{String(feature.properties.name??feature.properties.ref??feature.properties.power??"Network asset")}</button>)}</div>}
           </div>
           <div className="mt-5 grid grid-cols-3 gap-2">
-            {[{label:"Lines",value:lineCount},{label:"Substations",value:substationCount},{label:"Plants",value:plantCount}].map((item)=><div key={item.label} className="rounded-lg border border-white/10 bg-white/[0.035] p-3"><div className="text-lg font-bold tabular-nums text-white">{item.value.toLocaleString()}</div><div className="mt-1 text-[9px] text-slate-400">{item.label}</div></div>)}
+            {[{label:"Lines",value:lineCount},{label:"Substations",value:substationCount},{label:"Transformers",value:transformerCount},{label:"Stations",value:stationCount},{label:"Plants",value:plantCount}].map((item)=><div key={item.label} className="rounded-lg border border-white/10 bg-white/[0.035] p-3"><div className="text-lg font-bold tabular-nums text-white">{item.value.toLocaleString()}</div><div className="mt-1 text-[9px] text-slate-400">{item.label}</div></div>)}
           </div>
           <div className="mt-6"><div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-slate-400"><Layers3 size={13}/> Map layers</div>
-            {([{key:"lines",label:"Transmission lines",color:"bg-blue-400"},{key:"substations",label:"Substations",color:"bg-teal-300"},{key:"plants",label:"Generation plants",color:"bg-violet-400"}] as const).map((layer)=><label key={layer.key} className="flex cursor-pointer items-center justify-between border-b border-white/5 py-3 text-xs text-slate-200"><span className="flex items-center gap-2.5"><span className={`h-2.5 w-2.5 rounded-full ${layer.color}`}/>{layer.label}</span><input type="checkbox" checked={layers[layer.key]} onChange={()=>toggleLayer(layer.key)} className="accent-cyan-300"/></label>)}
+            {([{key:"lines",label:"Transmission & distribution lines",color:"bg-blue-400"},{key:"substations",label:"Other substations",color:"bg-teal-300"},{key:"stations",label:"Transmission stations",color:"bg-cyan-300"},{key:"transformers",label:"Distribution transformers",color:"bg-amber-400"},{key:"plants",label:"Generation plants",color:"bg-violet-400"}] as const).map((layer)=><label key={layer.key} className="flex cursor-pointer items-center justify-between border-b border-white/5 py-3 text-xs text-slate-200"><span className="flex items-center gap-2.5"><span className={`h-2.5 w-2.5 rounded-full ${layer.color}`}/>{layer.label}</span><input type="checkbox" checked={layers[layer.key]} onChange={()=>toggleLayer(layer.key)} className="accent-cyan-300"/></label>)}
           </div>
           <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.035] p-3">
             <div className="flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400">Selected asset</span>{selected&&<button onClick={()=>setSelected(null)} aria-label="Clear selected asset" className="text-slate-500 hover:text-white"><X size={14}/></button>}</div>
             {selected ? <div className="mt-3 space-y-2">{Object.entries(selected).slice(0,10).map(([key,value])=><div key={key} className="flex items-start justify-between gap-3 text-[10px]"><span className="shrink-0 text-slate-500">{key}</span><span className="break-all text-right text-slate-200">{String(value)}</span></div>)}</div> : <p className="mt-2 text-[10px] leading-5 text-slate-500">Select a line or asset on the map to inspect its source attributes.</p>}
           </div>
+          {syncSummary&&<div className="mt-4 rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-3 text-[10px] leading-5 text-emerald-200">{syncSummary}</div>}
           {filename&&<div className="mt-4 flex items-start gap-2 text-[10px] text-emerald-300"><FileJson size={14} className="mt-0.5 shrink-0"/><span className="break-all">{filename}</span></div>}
           {error&&<div className="mt-4 rounded-lg border border-rose-300/20 bg-rose-950/30 p-3 text-[10px] leading-5 text-rose-200">{error}</div>}
           <div className="mt-5 flex items-start gap-2 rounded-lg border border-amber-300/15 bg-amber-300/5 p-3 text-[10px] leading-5 text-amber-100/75"><MapPin size={13} className="mt-0.5 shrink-0"/> Imported geometry only. Operational status and power flow are not inferred from line locations.</div>

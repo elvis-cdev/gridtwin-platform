@@ -31,7 +31,9 @@
     "tailwindcss": "^3.4.17",
     "typescript": "^5.8.3",
     "zod": "^4.1.12",
-    "maplibre-gl": "^5.6.0"
+    "maplibre-gl": "^5.6.0",
+    "@aws-sdk/client-s3": "latest",
+    "@aws-sdk/s3-request-presigner": "latest"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.4",
